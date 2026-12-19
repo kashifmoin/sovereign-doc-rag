@@ -239,6 +239,11 @@ def estimate_ocr_quality(text: str) -> float:
     length_score = 1.0 if 2.5 <= avg_word_len <= 10.5 else 0.72
     density_bonus = min(1.0, total / 150.0)
 
-    raw = (0.55 * ratio_alnum + 0.15 * ratio_valid + 0.15 * length_score + 0.15 * density_bonus) * 100.0
+    raw = (
+        0.55 * ratio_alnum
+        + 0.15 * ratio_valid
+        + 0.15 * length_score
+        + 0.15 * density_bonus
+    ) * 100.0
     score = raw - (replacement_penalty * 150.0)
     return round(max(0.0, min(100.0, score)), 2)

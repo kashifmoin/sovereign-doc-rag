@@ -45,8 +45,14 @@ class TextNormalizerTests(unittest.TestCase):
         self.assertEqual(terms.count("policy"), 1)
 
     def test_detects_bilingual_section_headings(self) -> None:
-        self.assertEqual(detect_section_hint("Article 8 - Notice Period\nDetails"), "Article 8 - Notice Period")
-        self.assertEqual(detect_section_hint("المادة 9 - ساعات العمل\nتفاصيل"), "المادة 9 - ساعات العمل")
+        self.assertEqual(
+            detect_section_hint("Article 8 - Notice Period\nDetails"),
+            "Article 8 - Notice Period",
+        )
+        self.assertEqual(
+            detect_section_hint("المادة 9 - ساعات العمل\nتفاصيل"),
+            "المادة 9 - ساعات العمل",
+        )
 
     def test_chunks_with_overlap_and_preserves_metadata(self) -> None:
         paragraph = (

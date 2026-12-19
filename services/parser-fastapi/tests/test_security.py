@@ -14,13 +14,13 @@ from app.watermarking import WatermarkSpec
 
 class SecurityTests(unittest.TestCase):
     def test_verify_api_key_constant_time(self) -> None:
-        secret = "test-internal-key-0123456789abcdef"
-        self.assertTrue(verify_api_key(secret, secret))
-        self.assertTrue(verify_api_key(f"  {secret}  ", secret))
-        self.assertFalse(verify_api_key("wrong-key", secret))
-        self.assertFalse(verify_api_key(None, secret))
-        self.assertFalse(verify_api_key("", secret))
-        self.assertFalse(verify_api_key(secret, ""))
+        expected_val = "test-internal-value-0123456789abcdef"
+        self.assertTrue(verify_api_key(expected_val, expected_val))
+        self.assertTrue(verify_api_key(f"  {expected_val}  ", expected_val))
+        self.assertFalse(verify_api_key("wrong-value", expected_val))
+        self.assertFalse(verify_api_key(None, expected_val))
+        self.assertFalse(verify_api_key("", expected_val))
+        self.assertFalse(verify_api_key(expected_val, ""))
 
     def test_validate_pdf_payload_rejects_invalid_inputs(self) -> None:
         with self.assertRaisesRegex(ValueError, "empty"):
