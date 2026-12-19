@@ -1,0 +1,203 @@
+# ==============================================================================
+# SovereignDoc RAG — Self-Contained Air-Gapped 6-Container Stack
+# Zero external cloud APIs · Strict internal network isolation · Fail-fast env
+# ==============================================================================
+# Setup:
+#   1. cp .env.example .env && populate DB_PASSWORD, APP_KEY, INTERNAL_API_KEY
+#   2. docker compose up -d --build
+#   3. Staging model pull (see docs/ARCHITECTURE.md for offline tar transfer):
+#      docker compose --profile model-pull up ollama-init
+# ==============================================================================
+
+name: sovereign-doc-rag
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-sovereign_rag}
+      POSTGRES_USER: ${DB_USERNAME:-sovereign_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-sovereign_app} -d ${DB_DATABASE:-sovereign_rag}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - internal_net
+    security_opt:
+      - no-new-privileges:true
+
+  ollama:
+    image: ollama/ollama:0.6.2
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-10m}
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
+    volumes:
+      - ollama_models:/root/.ollama
+    expose:
+      - "11434"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    networks:
+      - internal_net
+    # Optional NVIDIA GPU override: place in docker-compose.gpu.yml override file.
+    security_opt:
+      - no-new-privileges:true
+
+  parser:
+    build:
+      context: ./docker/parser
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set in .env}
+      MAX_PDF_BYTES: ${MAX_PDF_BYTES:-52428800}
+      WATERMARK_LABEL: ${WATERMARK_LABEL:-CONTROLLED COPY}
+      LITEPARSE_ENABLE_OCR: "true"
+      OCR_LANGUAGES: "eng+ara"
+    volumes:
+      - parser_cache:/home/parser/.cache
+    expose:
+      - "8091"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=5)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - internal_net
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    working_dir: /var/www/html
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost:8088}
+      APP_KEY: ${APP_KEY:?APP_KEY must be set in .env}
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-sovereign_rag}
+      DB_USERNAME: ${DB_USERNAME:-sovereign_app}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
+      QUEUE_CONNECTION: database
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:7b}
+      OLLAMA_DEEP_MODEL: ${OLLAMA_DEEP_MODEL:-qwen2.5:14b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-bge-m3:latest}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-8192}
+      OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-240}
+      PDF_PARSER_URL: http://parser:8091
+      PDF_PARSER_TIMEOUT: ${PDF_PARSER_TIMEOUT:-180}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set in .env}
+    volumes:
+      - ./services/api-laravel:/var/www/html
+      - doc_vault:/var/www/html/storage/app/private
+    depends_on:
+      postgres:
+        condition: service_healthy
+      parser:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks:
+      - internal_net
+      - edge_net
+    security_opt:
+      - no-new-privileges:true
+
+  queue-worker:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: ["php", "artisan", "queue:work", "database", "--tries=3", "--backoff=10", "--timeout=300", "--sleep=2"]
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?APP_KEY must be set in .env}
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-sovereign_rag}
+      DB_USERNAME: ${DB_USERNAME:-sovereign_app}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
+      QUEUE_CONNECTION: database
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-bge-m3:latest}
+      PDF_PARSER_URL: http://parser:8091
+      PDF_PARSER_TIMEOUT: ${PDF_PARSER_TIMEOUT:-180}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be set in .env}
+    volumes:
+      - ./services/api-laravel:/var/www/html
+      - doc_vault:/var/www/html/storage/app/private
+    depends_on:
+      postgres:
+        condition: service_healthy
+      parser:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks:
+      - internal_net
+    security_opt:
+      - no-new-privileges:true
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8088}:8080"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./services/api-laravel/public:/var/www/html/public:ro
+    depends_on:
+      - api
+    networks:
+      - edge_net
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=32m
+      - /var/run:size=4m
+      - /tmp:size=32m
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # No outbound internet access for database, parser, worker, or local LLM.
+  internal_net:
+    driver: bridge
+    internal: true
+  # Edge network bridges only nginx and api FPM.
+  edge_net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  ollama_models:
+  parser_cache:
+  doc_vault:

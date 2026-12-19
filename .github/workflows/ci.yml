@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-and-hygiene-gate:
+    name: Secret & Hygiene Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run automated secret & policy hygiene scanner
+        run: python scripts/leak_scan.py --strict
+
+  python-parser-ci:
+    name: FastAPI Parser (Lint + Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/parser-fastapi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install parser dependencies & test tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest ruff httpx
+      - name: Ruff lint
+        run: ruff check app tests
+      - name: Bytecode compile check
+        run: python -m compileall -q app tests
+      - name: Run pytest
+        run: pytest -v
+
+  php-api-ci:
+    name: Laravel/PHP Core (Lint + PHPUnit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api-laravel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, xml, curl, json
+          tools: composer
+      - name: PHP syntax lint
+        run: find app config routes tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Install dev dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Run PHPUnit test suite
+        run: vendor/bin/phpunit --colors=always
+
+  compose-and-benchmark-smoke:
+    name: Compose Config & Benchmark Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate docker-compose.yml with ephemeral runtime placeholders
+        run: |
+          DB_PASSWORD="$(openssl rand -hex 16)" \
+          APP_KEY="base64:$(openssl rand -base64 32)" \
+          INTERNAL_API_KEY="$(openssl rand -hex 24)" \
+          docker compose config --quiet
+      - name: Smoke-test CPU retrieval benchmark harness
+        run: python scripts/benchmark_retrieval.py --docs 20 --chunks-per-doc 8 --queries 25

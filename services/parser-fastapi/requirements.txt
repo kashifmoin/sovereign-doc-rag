@@ -1,0 +1,8 @@
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.32.0,<1.0.0
+python-multipart>=0.0.12,<1.0.0
+pymupdf>=1.25.0,<2.0.0
+pytesseract>=0.3.13,<1.0.0
+Pillow>=10.4.0,<12.0.0
+# Optional spatial OCR backend (enable when pre-cached in air-gapped image):
+# liteparse>=0.1.0

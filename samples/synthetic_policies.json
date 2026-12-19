@@ -1,0 +1,34 @@
+[
+  {
+    "document_id": "policy-rw-v1",
+    "title": "Example Corp Remote Work Policy v1 (2022)",
+    "category": "hr-policy",
+    "clearance_level": "internal",
+    "version_status": "superseded",
+    "superseded_by_document_id": "policy-hw-v2",
+    "pages": [
+      {
+        "page_number": 1,
+        "text": "Article 7 - Remote Work Allowance\nEligible full-time staff may request up to 1 remote day per week with director approval. Core hours are 09:00 to 16:00 local time.\n\nالمادة 7 - العمل عن بعد\nيحق للموظفين الدائمين طلب يوم عمل واحد عن بعد أسبوعياً بموافقة المدير."
+      }
+    ]
+  },
+  {
+    "document_id": "policy-hw-v2",
+    "title": "Example Corp Hybrid Work Policy v2 (2026)",
+    "category": "hr-policy",
+    "clearance_level": "internal",
+    "version_status": "active",
+    "superseded_by_document_id": null,
+    "pages": [
+      {
+        "page_number": 1,
+        "text": "Article 7 - Hybrid Work Schedule\nEligible staff may work up to 3 remote days per week following line-manager sign-off. Core collaboration hours are 10:00 to 15:00 local time.\n\nالمادة 7 - جدول العمل الهجين\nيحق للموظفين العمل حتى 3 أيام عن بعد أسبوعياً بموافقة المدير المباشر، وتكون ساعات التعاون الأساسية من 10:00 إلى 15:00."
+      },
+      {
+        "page_number": 2,
+        "text": "Article 14 - Annual Leave Carryover\nUp to 10 unused annual leave days may be carried over into the first quarter of the following year.\n\nالمادة 14 - ترحيل الإجازة السنوية\nيمكن ترحيل ما يصل إلى 10 أيام إجازة سنوية غير مستخدمة إلى الربع الأول من العام التالي."
+      }
+    ]
+  }
+]
